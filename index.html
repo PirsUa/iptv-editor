@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; img-src https: http:; base-uri 'none'; object-src 'none'; form-action 'none'">
 <title>IPTV Редактор</title>
-<link rel="stylesheet" href="style.css?v=logos-1">
-<script src="app.js?v=logos-1" defer></script>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
 </head>
 <body>
 <header><div class="top"><h1>IPTV <span>Редактор</span></h1><div class="actions"><a id="playlist" href="playlist.m3u">Открыть M3U</a><button id="publish" class="primary" disabled>Опубликовать</button></div></div></header>
@@ -20,7 +20,7 @@
 <input name="url" type="url" placeholder="https://…/playlist.m3u" aria-label="URL источника" required>
 <button>Добавить источник</button>
 </form>
-<p class="muted">Новые источники появятся в каталоге после публикации. Обновление каждые 6 часов.</p>
+<p class="muted">Для нового источника нажмите «Синхронизировать». Автообновление каждые 6 часов.</p>
 </details>
 <div class="workspace">
 <section aria-labelledby="catalog-title">
@@ -53,12 +53,13 @@
 </dialog>
 <dialog id="publish-dialog">
 <form id="publish-form">
-<h2>Опубликовать плейлист</h2>
-<p>После сохранения GitHub Actions обновит публичный M3U. Используйте только общедоступные ссылки без паролей и токенов.</p>
+<h2 id="publish-title">Опубликовать плейлист</h2>
+<p id="publish-info">После сохранения GitHub Actions обновит публичный M3U.</p>
+<p>Используйте только общедоступные ссылки без паролей и токенов.</p>
 <label>Токен GitHub <input name="token" type="password" required autocomplete="off" spellcheck="false"></label>
 <p class="muted">Fine-grained token для PirsUa/iptv-editor с доступом Contents: Read and write. Токен используется только для этого запроса и не сохраняется.</p>
 <p id="publish-error" role="alert"></p>
-<div class="actions"><button type="button" data-close="publish-dialog">Отмена</button><button class="primary">Опубликовать</button></div>
+<div class="actions"><button type="button" data-close="publish-dialog">Отмена</button><button id="publish-submit" class="primary">Опубликовать</button></div>
 </form>
 </dialog>
 </body>

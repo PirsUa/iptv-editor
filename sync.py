@@ -144,7 +144,7 @@ def main(root=ROOT):
     counts = Counter(channel["source"] for channel in catalog)
     cache.write_text(json.dumps(catalog, ensure_ascii=False), encoding="utf-8")
     (root / "playlist.m3u").write_text(playlist, encoding="utf-8")
-    status = {"sources": statuses, "counts": counts, "missing": missing}
+    status = {"sources": statuses, "counts": counts, "missing": missing, "syncRequest": config.get("syncRequest")}
     (root / "status.json").write_text(json.dumps(status), encoding="utf-8")
     print(f"Catalog: {dict(counts)}. Missing selections: {missing}. Source status: {statuses}.")
 

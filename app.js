@@ -5,6 +5,7 @@ const api = "https://api.github.com/repos/PirsUa/iptv-editor/contents/config.jso
 const draftKey = "pirsua-iptv-draft-v1";
 const pageSize = 24;
 let config, catalog, sourceStatus, sourceById, channelByKey, aliasIndex, baseSha, pageSha, page = 0;
+let syncSource;
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -134,7 +135,10 @@ function render() {
   ui("sources").replaceChildren(...config.sources.map(source => {
     const states = { ok: "обновлён", cached: "из кэша", unavailable: "недоступен" };
     const detail = `${source.url} · ${states[sourceStatus.sources[source.id]] ?? "ожидает обновления"}`;
-    return row(source.name, detail, [button("Изменить", () => editSource(source))]);
+    return row(source.name, detail, [
+      button("Синхронизировать", () => openPublish(source)),
+      button("Изменить", () => editSource(source))
+    ]);
   }));
 
   const groups = config.groups.map((group, index) => {
@@ -287,12 +291,26 @@ async function gitSha(value) {
   return Array.from(hash, byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+function indexCatalog(channels) {
+  channelByKey = new Map();
+  aliasIndex = new Map();
+  for (const channel of channels) {
+    if (channelByKey.has(channel.key)) continue;
+    channelByKey.set(channel.key, channel);
+    for (const alias of aliases(channel.key)) {
+      const key = JSON.stringify(alias);
+      if (!aliasIndex.has(key)) aliasIndex.set(key, []);
+      aliasIndex.get(key).push(channel);
+    }
+  }
+  catalog = [...channelByKey.values()];
+}
+
 async function start() {
   try {
     const [bytes, channels, sync] = await Promise.all([
       read("config.json", "arrayBuffer"), read("catalog.json"), read("status.json")
     ]);
-    catalog = channels;
     sourceStatus = sync;
     pageSha = await gitSha(bytes);
     baseSha = pageSha;
@@ -309,18 +327,7 @@ async function start() {
     } else if (draft) {
       status("На сайте новая версия. Старый черновик остался в браузере до следующего изменения.");
     }
-    channelByKey = new Map();
-    aliasIndex = new Map();
-    for (const channel of catalog) {
-      if (channelByKey.has(channel.key)) continue;
-      channelByKey.set(channel.key, channel);
-      for (const alias of aliases(channel.key)) {
-        const key = JSON.stringify(alias);
-        if (!aliasIndex.has(key)) aliasIndex.set(key, []);
-        aliasIndex.get(key).push(channel);
-      }
-    }
-    catalog = [...channelByKey.values()];
+    indexCatalog(channels);
     render();
     ui("editor").disabled = false;
     ui("publish").disabled = false;
@@ -363,10 +370,18 @@ ui("source-form").onsubmit = event => {
 for (const control of document.querySelectorAll("[data-close]")) {
   control.onclick = () => ui(control.dataset.close).close();
 }
-ui("publish").onclick = () => {
+function openPublish(source) {
+  syncSource = source;
+  ui("publish-title").textContent = source ? `Синхронизировать: ${source.name}` : "Опубликовать плейлист";
+  ui("publish-submit").textContent = source ? "Синхронизировать" : "Опубликовать";
+  ui("publish-info").textContent = source
+    ? "GitHub сохранит текущий черновик и обновит все источники. Каталог обновится автоматически."
+    : "После сохранения GitHub Actions обновит публичный M3U.";
+
   ui("publish-error").textContent = "";
   ui("publish-dialog").showModal();
-};
+}
+ui("publish").onclick = () => openPublish();
 ui("publish-dialog").addEventListener("cancel", event => {
   if (ui("publish-form").querySelector(".primary").disabled) event.preventDefault();
 });
@@ -381,7 +396,10 @@ ui("publish-form").onsubmit = async event => {
   submit.disabled = true;
   cancel.disabled = true;
   try {
-    const bytes = new TextEncoder().encode(JSON.stringify(config, null, 2) + "\n");
+    const source = syncSource;
+    const syncRequest = source ? crypto.randomUUID() : null;
+    const published = syncRequest ? { ...config, syncRequest } : config;
+    const bytes = new TextEncoder().encode(JSON.stringify(published, null, 2) + "\n");
     const pendingSha = await gitSha(bytes);
     const current = await fetch(api, { headers, cache: "no-store" });
     if (!current.ok) throw new Error(`GitHub отклонил чтение (HTTP ${current.status}). Проверьте токен.`);
@@ -395,14 +413,20 @@ ui("publish-form").onsubmit = async event => {
       const response = await fetch(api, {
         method: "PUT",
         headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify({ message: "Update IPTV playlist", content: btoa(binary), sha, branch: "main" })
+        body: JSON.stringify({ message: source ? "Synchronize IPTV sources" : "Update IPTV playlist", content: btoa(binary), sha, branch: "main" })
       });
       if (!response.ok) throw new Error(`GitHub отклонил запись (HTTP ${response.status}). Проверьте права и версию конфигурации.`);
     }
+    config = published;
     try { localStorage.setItem(draftKey, JSON.stringify({ baseSha: pendingSha, pageSha, pendingSha, config })); } catch { /* Storage is optional. */ }
     baseSha = pendingSha;
     ui("publish-dialog").close();
-    status("Изменения отправлены. GitHub Pages обновится после сборки.");
+    if (source) {
+      status(`${source.name}: синхронизация запущена. Жду обновления каталога…`);
+      void waitForSync(source, syncRequest, pendingSha);
+    } else {
+      status("Изменения отправлены. GitHub Pages обновится после сборки.");
+    }
   } catch (error) {
     ui("publish-error").textContent = error.message;
   } finally {
@@ -411,5 +435,33 @@ ui("publish-form").onsubmit = async event => {
     form.elements.token.value = "";
   }
 };
+
+async function waitForSync(source, request, sha) {
+  for (let attempt = 0; attempt < 24; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 5000));
+    if (baseSha !== sha) return;
+    try {
+      const sync = await read(`status.json?sync=${request}`);
+      if (sync.syncRequest !== request) continue;
+      const channels = await read(`catalog.json?sync=${request}`);
+      if (baseSha !== sha) return;
+      sourceStatus = sync;
+      indexCatalog(channels);
+      page = 0;
+      ui("search").value = "";
+      ui("filter").value = source.id;
+      render();
+      const count = sync.counts[source.id] ?? 0;
+      const messages = {
+        ok: `каналов в каталоге: ${count}.`,
+        cached: `источник недоступен. Показан кэш: ${count} каналов.`,
+        unavailable: "источник недоступен или не содержит каналов."
+      };
+      status(`${source.name}: ${messages[sync.sources[source.id]] ?? "источник отсутствует."}`);
+      return;
+    } catch { /* GitHub Pages may be between deployments. */ }
+  }
+  if (baseSha === sha) status("Каталог ещё не обновился. Проверьте GitHub Actions и перезагрузите страницу после сборки.");
+}
 
 void start();

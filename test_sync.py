@@ -40,11 +40,13 @@ class PlaylistTests(unittest.TestCase):
             channels = sample()
             (root / "catalog.json").write_text(json.dumps(channels))
             (root / "config.json").write_text(json.dumps({
-                "sources": [{"id": "ua"}, {"id": "ru"}], "groups": [], "selected": []}))
+                "sources": [{"id": "ua"}, {"id": "ru"}], "groups": [], "selected": [],
+                "syncRequest": "request-1"}))
             with patch("sync.fetch_source", side_effect=OSError):
                 main(root)
             self.assertEqual(json.loads((root / "catalog.json").read_text()), channels)
             status = json.loads((root / "status.json").read_text())
+            self.assertEqual(status["syncRequest"], "request-1")
             self.assertEqual(status["sources"], {"ua": "cached", "ru": "unavailable"})
 
     def test_custom_logo_replaces_source_and_rejects_invalid_url(self):

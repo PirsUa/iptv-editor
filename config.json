@@ -14,6 +14,11 @@
       "id": "eaebd386-61b3-4c84-86ee-9e62fb0e9a46",
       "name": "XXX",
       "url": "http://iptv.cc.ua/qwe/adult.m3u"
+    },
+    {
+      "id": "7a110df2-7f31-4a1e-b887-73819df35943",
+      "name": "XXX (TVA)",
+      "url": "https://tva.in.ua/iptv/s/avtox.m3u"
     }
   ],
   "groups": [

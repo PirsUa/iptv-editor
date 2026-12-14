@@ -4,7 +4,7 @@ const ui = id => document.getElementById(id);
 const api = "https://api.github.com/repos/PirsUa/iptv-editor/contents/config.json";
 const draftKey = "pirsua-iptv-draft-v1";
 const pageSize = 24;
-let config, catalog, sourceStatus, sourceById, channelByKey, aliasIndex, baseSha, page = 0;
+let config, catalog, sourceStatus, sourceById, channelByKey, aliasIndex, baseSha, pageSha, page = 0;
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -31,7 +31,7 @@ function status(message) {
 
 function changed() {
   try {
-    localStorage.setItem(draftKey, JSON.stringify({ baseSha, config }));
+    localStorage.setItem(draftKey, JSON.stringify({ baseSha, pageSha, config }));
     status("Черновик сохранён в браузере. Опубликуйте, чтобы обновить ссылку M3U.");
   } catch {
     status("Черновик открыт в этой вкладке. Опубликуйте перед закрытием.");
@@ -264,12 +264,17 @@ async function start() {
     ]);
     catalog = channels;
     sourceStatus = sync;
-    baseSha = await gitSha(bytes);
+    pageSha = await gitSha(bytes);
+    baseSha = pageSha;
     config = JSON.parse(new TextDecoder().decode(bytes));
     let draft;
     try { draft = JSON.parse(localStorage.getItem(draftKey)); } catch { /* Storage is optional. */ }
-    if (draft?.baseSha === baseSha) config = draft.config;
-    else if (draft?.pendingSha === baseSha) {
+    const resumeDraft = draft && draft.pendingSha !== pageSha &&
+      [draft.baseSha, draft.pageSha].includes(pageSha);
+    if (resumeDraft) {
+      config = draft.config;
+      baseSha = draft.baseSha;
+    } else if (draft?.pendingSha === pageSha) {
       try { localStorage.removeItem(draftKey); } catch { /* Storage is optional. */ }
     } else if (draft) {
       status("На сайте новая версия. Старый черновик остался в браузере до следующего изменения.");
@@ -289,9 +294,9 @@ async function start() {
     render();
     ui("editor").disabled = false;
     ui("publish").disabled = false;
-    if (!draft || draft.pendingSha === baseSha) {
+    if (!draft || draft.pendingSha === pageSha) {
       status(sync.missing ? `В источниках отсутствуют каналы: ${sync.missing}.` : "Каталог загружен. Изменения вступят в силу после публикации.");
-    } else if (draft.baseSha === baseSha) {
+    } else if (resumeDraft) {
       status(draft.pendingSha ? "Изменения отправлены. GitHub Pages обновится после сборки." : "Открыт черновик из браузера.");
     }
   } catch (error) {
@@ -332,14 +337,19 @@ ui("publish").onclick = () => {
   ui("publish-error").textContent = "";
   ui("publish-dialog").showModal();
 };
+ui("publish-dialog").addEventListener("cancel", event => {
+  if (ui("publish-form").querySelector(".primary").disabled) event.preventDefault();
+});
 ui("publish-dialog").addEventListener("close", () => ui("publish-form").reset());
 ui("publish-form").onsubmit = async event => {
   event.preventDefault();
   const form = event.currentTarget;
   const token = value(new FormData(form), "token");
-  const submit = form.querySelector("[type=submit], .primary");
+  const submit = form.querySelector(".primary");
+  const cancel = form.querySelector("[data-close]");
   const headers = { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" };
   submit.disabled = true;
+  cancel.disabled = true;
   try {
     const bytes = new TextEncoder().encode(JSON.stringify(config, null, 2) + "\n");
     const pendingSha = await gitSha(bytes);
@@ -359,7 +369,7 @@ ui("publish-form").onsubmit = async event => {
       });
       if (!response.ok) throw new Error(`GitHub отклонил запись (HTTP ${response.status}). Проверьте права и версию конфигурации.`);
     }
-    try { localStorage.setItem(draftKey, JSON.stringify({ baseSha, pendingSha, config })); } catch { /* Storage is optional. */ }
+    try { localStorage.setItem(draftKey, JSON.stringify({ baseSha: pendingSha, pageSha, pendingSha, config })); } catch { /* Storage is optional. */ }
     baseSha = pendingSha;
     ui("publish-dialog").close();
     status("Изменения отправлены. GitHub Pages обновится после сборки.");
@@ -367,6 +377,7 @@ ui("publish-form").onsubmit = async event => {
     ui("publish-error").textContent = error.message;
   } finally {
     submit.disabled = false;
+    cancel.disabled = false;
     form.elements.token.value = "";
   }
 };

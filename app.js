@@ -117,6 +117,7 @@ function renderCatalog() {
 let hlsScript;
 let hlsPlayer;
 let previewSession = 0;
+let previewTimeout;
 
 function loadHls() {
   if (!hlsScript) {
@@ -137,6 +138,7 @@ function loadHls() {
 
 function stopPreview() {
   previewSession += 1;
+  clearTimeout(previewTimeout);
   hlsPlayer?.destroy();
   hlsPlayer = undefined;
   const video = ui("preview-video");
@@ -162,16 +164,23 @@ async function openPreview(name, stream) {
 
   let url;
   try { url = new URL(stream); } catch { /* Some IPTV URL formats require an external player. */ }
-  if (url?.protocol !== "https:" || url.username || url.password) {
+  if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password) {
     message.textContent = "Для просмотра в браузере нужен HTTPS-поток. Скопируйте URL, чтобы открыть его в VLC.";
     return;
+  }
+  const tryHttps = url.protocol === "http:";
+  if (tryHttps) {
+    url.protocol = "https:";
+    message.textContent = "Проверяю HTTPS-версию потока…";
   }
   video.hidden = false;
   const fail = () => {
     if (session !== previewSession || !dialog.open) return;
     stopPreview();
     video.hidden = true;
-    message.textContent = "Поток не удалось открыть. Сервер может блокировать браузер или использовать неподдерживаемый формат. Попробуйте VLC.";
+    message.textContent = tryHttps
+      ? "HTTPS-версия потока не открылась. Скопируйте исходный HTTP-адрес для VLC."
+      : "Поток не удалось открыть. Сервер может блокировать браузер или использовать неподдерживаемый формат. Попробуйте VLC.";
   };
   const play = () => {
     if (session !== previewSession || !dialog.open) return;
@@ -181,8 +190,12 @@ async function openPreview(name, stream) {
       else if (error.name !== "AbortError") fail();
     });
   };
-  video.onplaying = () => { message.textContent = ""; };
+  video.onplaying = () => {
+    clearTimeout(previewTimeout);
+    message.textContent = "";
+  };
   video.onerror = fail;
+  if (tryHttps) previewTimeout = setTimeout(fail, 15000);
   if (/\.(mp4|webm|ogg|mp3|m4a)$/i.test(url.pathname) || video.canPlayType("application/vnd.apple.mpegurl")) {
     video.src = url.href;
     play();

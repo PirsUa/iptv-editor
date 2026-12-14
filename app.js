@@ -39,14 +39,38 @@ function changed() {
   render();
 }
 
-function row(name, detail, actions, className = "row") {
+function imageUrl(value) {
+  try {
+    const url = new URL(value);
+    if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password) return url.href;
+  } catch { /* Invalid or missing image URL. */ }
+  return "";
+}
+
+function sourceLogo(channel) {
+  return channel?.meta.match(/^#EXTINF:(?:[^",]|"[^"]*")*?\stvg-logo="([^"]*)"/i)?.[1];
+}
+
+function row(name, detail, actions, className = "row", logo) {
   const item = element("div", undefined, className);
   const label = element("div");
   label.append(element("strong", name));
   if (detail) label.append(element("small", detail));
   const controls = element("div", undefined, "actions");
   controls.append(...actions);
-  item.append(label, controls);
+  const display = element("div", undefined, "channel-label");
+  const image = imageUrl(logo);
+  if (image) {
+    const icon = element("img", undefined, "channel-logo");
+    icon.alt = "";
+    icon.loading = "lazy";
+    icon.referrerPolicy = "no-referrer";
+    icon.addEventListener("error", () => icon.remove(), { once: true });
+    icon.src = image;
+    display.append(icon);
+  }
+  display.append(label);
+  item.append(display, controls);
   return item;
 }
 
@@ -81,7 +105,7 @@ function renderCatalog() {
     const add = button(isAdded ? "Добавлен" : "Добавить", () => editChannel(channel));
     add.setAttribute("aria-label", (isAdded ? "Добавлен " : "Добавить ") + channel.name);
     add.disabled = isAdded || !config.groups.length;
-    return row(channel.name, [sourceById.get(channel.source).name, channel.group].filter(Boolean).join(" · "), [add]);
+    return row(channel.name, [sourceById.get(channel.source).name, channel.group].filter(Boolean).join(" · "), [add], "row", sourceLogo(channel));
   });
   ui("catalog").replaceChildren(...(rows.length ? rows : [element("p", "Каналы не найдены.", "muted")]));
   ui("page").textContent = matches.length ? `${page + 1} / ${pages} · ${matches.length} каналов` : "0 каналов";
@@ -134,7 +158,7 @@ function render() {
         config.selected.splice(config.selected.indexOf(item), 1);
         changed();
       }));
-      wrapper.append(row(item.name || channel?.name || "Канал", detail, controls));
+      wrapper.append(row(item.name || channel?.name || "Канал", detail, controls, "row", item.logo || sourceLogo(channel)));
     });
     return wrapper;
   });
@@ -200,7 +224,8 @@ function editChannel(channel, item) {
   edit(item ? "Изменить канал" : channel.name, [
     field("name", "Название (пусто — из источника)", item?.name),
     ["Группа", group],
-    field("url", "URL потока (пусто — из источника)", item?.url)
+    field("url", "URL потока (пусто — из источника)", item?.url),
+    field("logo", "URL логотипа (пусто — из источника)", item?.logo, "url")
   ], data => {
     const url = value(data, "url");
     if (url && !/^(https?|rtsp|rtmp|udp|rtp):\/\/\S+$/i.test(url)) {
@@ -210,6 +235,11 @@ function editChannel(channel, item) {
     const name = value(data, "name");
     if (name) selection.name = name;
     if (url) selection.url = url;
+    const logo = value(data, "logo");
+    if (logo) {
+      selection.logo = imageUrl(logo);
+      if (!selection.logo) throw new Error("Введите публичную HTTP(S) ссылку на логотип.");
+    }
     if (item) config.selected[config.selected.indexOf(item)] = selection;
     else config.selected.push(selection);
   });

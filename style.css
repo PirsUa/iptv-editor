@@ -34,3 +34,5 @@ dialog::backdrop{background:#000a}
 dialog label{display:grid;gap:4px;margin:10px 0}
 dialog [role=alert]{color:#ffb89f}
 @media(max-width:800px){.workspace{grid-template-columns:1fr}.top{flex-wrap:wrap;padding-block:10px}.row button,.group-head button{padding:6px 8px}}
+.channel-label{display:flex;align-items:center;gap:10px;min-width:0}
+.channel-logo{width:40px;height:40px;flex:none;object-fit:contain;border-radius:6px;background:#eff2e9;padding:3px}

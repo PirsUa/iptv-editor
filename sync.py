@@ -7,8 +7,22 @@ from urllib.parse import urljoin, urlsplit
 
 ROOT = Path(__file__).resolve().parent
 SPLIT = re.compile(r',(?=(?:[^"]*"[^"]*")*[^"]*$)')
+LOGO = re.compile(r'\s+tvg-logo="([^"]*)"', re.IGNORECASE)
 ATTR = re.compile(r'([\w-]+)="([^"]*)"')
 STREAM_SCHEMES = {"http", "https", "rtsp", "rtmp", "udp", "rtp"}
+
+
+def logo_url(value, base=""):
+    if not value or re.search(r'[\s"<>]', value):
+        return ""
+    try:
+        url = urljoin(base, value)
+        parsed = urlsplit(url)
+        if parsed.scheme in {"http", "https"} and parsed.hostname and parsed.username is None:
+            return url
+    except ValueError:
+        pass
+    return ""
 
 
 def parse(text, source, base=""):
@@ -28,6 +42,12 @@ def parse(text, source, base=""):
             if len(parts) != 2 or urlsplit(url).scheme not in STREAM_SCHEMES:
                 continue
             name = parts[1].strip()
+            if base:
+                prefix = LOGO.sub(
+                    lambda match: f' tvg-logo="{image}"' if (image := logo_url(match[1], base)) else "",
+                    parts[0],
+                )
+                parsed_meta = f"{prefix},{parts[1]}"
             group = attrs.get("group-title", "")
             key = json.dumps([source, attrs.get("tvg-id", ""), name, group],
                              ensure_ascii=False, separators=(",", ":"))
@@ -77,6 +97,9 @@ def render_playlist(config, catalog):
             seen.add(url)
             meta = SPLIT.split(channel["meta"], maxsplit=1)[0] if channel else "#EXTINF:-1"
             meta = re.sub(r'\s+group-title="[^"]*"', "", meta)
+            image = logo_url(item.get("logo"))
+            if image:
+                meta = LOGO.sub("", meta) + f' tvg-logo="{image}"'
             label = clean(group).replace('"', "'")
             name = clean(item.get("name") or (channel and channel["name"]) or "Канал")
             lines.append(f'{meta} group-title="{label}",{name}')

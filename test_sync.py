@@ -47,6 +47,23 @@ class PlaylistTests(unittest.TestCase):
             status = json.loads((root / "status.json").read_text())
             self.assertEqual(status["sources"], {"ua": "cached", "ru": "unavailable"})
 
+    def test_custom_logo_replaces_source_and_rejects_invalid_url(self):
+        channels = sample()
+        item = {"key": channels[0]["key"], "group": "A", "logo": "https://example.org/custom.png"}
+        config = {"groups": ["A"], "selected": [item]}
+        playlist, _ = render_playlist(config, channels)
+        self.assertIn('tvg-logo="https://example.org/custom.png"', playlist)
+        self.assertEqual(playlist.count("tvg-logo="), 1)
+        item["logo"] = 'https://example.org/oops"'
+        playlist, _ = render_playlist(config, channels)
+        self.assertIn('tvg-logo="https://example.org/a,b"', playlist)
+
+    def test_relative_source_logo(self):
+        channels = parse('#EXTM3U\n#EXTINF:-1 tvg-logo="../icons/a.png",Test\nlive.m3u8',
+                         "x", "https://example.org/tv/list.m3u")
+        self.assertIn('tvg-logo="https://example.org/icons/a.png"', channels[0]["meta"])
+        self.assertEqual(channels[0]["url"], "https://example.org/tv/live.m3u8")
+
     def test_missing_and_empty(self):
         playlist, missing = render_playlist(
             {"groups": ["A"], "selected": [{"key": "gone", "group": "A"}]}, [])

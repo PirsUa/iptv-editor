@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; object-src 'none'; form-action 'none'">
+<title>IPTV Редактор</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header><div class="top"><h1>IPTV <span>Редактор</span></h1><div class="actions"><a id="playlist" href="playlist.m3u">Открыть M3U</a><button id="publish" class="primary" disabled>Опубликовать</button></div></div></header>
+<main>
+<p id="status" role="status">Загружаю каталог…</p>
+<fieldset id="editor" disabled>
+<details><summary>Источники</summary>
+<div id="sources"></div>
+<form id="source-form" class="actions">
+<input name="name" placeholder="Название" aria-label="Название источника" required maxlength="100">
+<input name="url" type="url" placeholder="https://…/playlist.m3u" aria-label="URL источника" required>
+<button>Добавить источник</button>
+</form>
+<p class="muted">Новые источники появятся в каталоге после публикации. Обновление каждые 6 часов.</p>
+</details>
+<div class="workspace">
+<section aria-labelledby="catalog-title">
+<h2 id="catalog-title">Каталог</h2>
+<div class="actions filters">
+<input id="search" type="search" placeholder="Найти канал" aria-label="Поиск канала">
+<select id="filter" aria-label="Фильтр по источнику"></select>
+</div>
+<div id="catalog" class="channel-list"></div>
+<div class="pager"><button id="previous" type="button">Назад</button><span id="page"></span><button id="next" type="button">Далее</button></div>
+</section>
+<section aria-labelledby="selected-title">
+<h2 id="selected-title">Мой плейлист <span id="count"></span></h2>
+<form id="group-form" class="actions filters">
+<input name="name" placeholder="Название группы" aria-label="Название новой группы" required maxlength="100">
+<button>Создать группу</button>
+</form>
+<div id="groups"></div>
+</section>
+</div>
+</fieldset>
+</main>
+<dialog id="edit-dialog">
+<form id="edit-form">
+<h2 id="edit-title"></h2>
+<div id="edit-fields"></div>
+<p id="edit-error" role="alert"></p>
+<div class="actions"><button type="button" data-close="edit-dialog">Отмена</button><button class="primary">Сохранить</button></div>
+</form>
+</dialog>
+<dialog id="publish-dialog">
+<form id="publish-form">
+<h2>Опубликовать плейлист</h2>
+<p>После сохранения GitHub Actions обновит публичный M3U. Используйте только общедоступные ссылки без паролей и токенов.</p>
+<label>Токен GitHub <input name="token" type="password" required autocomplete="off" spellcheck="false"></label>
+<p class="muted">Fine-grained token для PirsUa/iptv-editor с доступом Contents: Read and write. Токен используется только для этого запроса и не сохраняется.</p>
+<p id="publish-error" role="alert"></p>
+<div class="actions"><button type="button" data-close="publish-dialog">Отмена</button><button class="primary">Опубликовать</button></div>
+</form>
+</dialog>
+</body>
+</html>

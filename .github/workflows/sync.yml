@@ -4,23 +4,52 @@ on:
   schedule:
     - cron: '17 */6 * * *'
   push:
+    branches: [main]
     paths:
       - config.json
       - sync.py
+      - test_sync.py
+      - index.html
+      - style.css
+      - app.js
       - .github/workflows/sync.yml
-permissions:
-  contents: write
+permissions: {}
 concurrency:
   group: iptv-sync
   cancel-in-progress: false
 jobs:
   sync:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+      - run: python3 -m unittest
+      - run: node --check app.js
       - run: python3 sync.py
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add catalog.json playlist.m3u
           git diff --cached --quiet || (git commit -m "Refresh IPTV" && git push)
+      - run: |
+          mkdir site
+          cp index.html style.css app.js config.json catalog.json playlist.m3u status.json site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: sync
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

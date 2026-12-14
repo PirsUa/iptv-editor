@@ -106,13 +106,114 @@ function renderCatalog() {
     const add = button(isAdded ? "Добавлен" : "Добавить", () => editChannel(channel));
     add.setAttribute("aria-label", (isAdded ? "Добавлен " : "Добавить ") + channel.name);
     add.disabled = isAdded || !config.groups.length;
-    return row(channel.name, [sourceById.get(channel.source).name, channel.group].filter(Boolean).join(" · "), [add], "row", sourceLogo(channel));
+    return row(channel.name, [sourceById.get(channel.source).name, channel.group].filter(Boolean).join(" · "), [button("Смотреть", () => openPreview(channel.name, channel.url)), add], "row", sourceLogo(channel));
   });
   ui("catalog").replaceChildren(...(rows.length ? rows : [element("p", "Каналы не найдены.", "muted")]));
   ui("page").textContent = matches.length ? `${page + 1} / ${pages} · ${matches.length} каналов` : "0 каналов";
   ui("previous").disabled = page === 0;
   ui("next").disabled = page >= pages - 1;
 }
+
+let hlsScript;
+let hlsPlayer;
+let previewSession = 0;
+
+function loadHls() {
+  if (!hlsScript) {
+    hlsScript = new Promise((resolve, reject) => {
+      const script = element("script");
+      script.src = "hls-1.6.18.min.js";
+      script.onload = () => resolve(window.Hls);
+      script.onerror = () => {
+        hlsScript = undefined;
+        script.remove();
+        reject(new Error("Не удалось загрузить HLS-плеер."));
+      };
+      document.head.append(script);
+    });
+  }
+  return hlsScript;
+}
+
+function stopPreview() {
+  previewSession += 1;
+  hlsPlayer?.destroy();
+  hlsPlayer = undefined;
+  const video = ui("preview-video");
+  video.onplaying = null;
+  video.onerror = null;
+  video.pause();
+  video.removeAttribute("src");
+  video.load();
+}
+
+async function openPreview(name, stream) {
+  stopPreview();
+  const session = previewSession;
+  const dialog = ui("preview-dialog");
+  const video = ui("preview-video");
+  const message = ui("preview-status");
+  ui("preview-title").textContent = name;
+  ui("preview-url").value = stream;
+  ui("preview-copy").textContent = "Скопировать URL";
+  video.hidden = true;
+  message.textContent = "Открываю поток…";
+  dialog.showModal();
+
+  let url;
+  try { url = new URL(stream); } catch { /* Some IPTV URL formats require an external player. */ }
+  if (url?.protocol !== "https:" || url.username || url.password) {
+    message.textContent = "Для просмотра в браузере нужен HTTPS-поток. Скопируйте URL, чтобы открыть его в VLC.";
+    return;
+  }
+  video.hidden = false;
+  const fail = () => {
+    if (session !== previewSession || !dialog.open) return;
+    stopPreview();
+    video.hidden = true;
+    message.textContent = "Поток не удалось открыть. Сервер может блокировать браузер или использовать неподдерживаемый формат. Попробуйте VLC.";
+  };
+  const play = () => {
+    if (session !== previewSession || !dialog.open) return;
+    video.play().catch(error => {
+      if (session !== previewSession || !dialog.open) return;
+      if (error.name === "NotAllowedError") message.textContent = "Нажмите кнопку воспроизведения в плеере.";
+      else if (error.name !== "AbortError") fail();
+    });
+  };
+  video.onplaying = () => { message.textContent = ""; };
+  video.onerror = fail;
+  if (/\.(mp4|webm|ogg|mp3|m4a)$/i.test(url.pathname) || video.canPlayType("application/vnd.apple.mpegurl")) {
+    video.src = url.href;
+    play();
+    return;
+  }
+
+  try {
+    const Hls = await loadHls();
+    if (session !== previewSession || !dialog.open) return;
+    if (!Hls?.isSupported()) return fail();
+    hlsPlayer = new Hls({ enableWorker: false });
+    hlsPlayer.on(Hls.Events.ERROR, (_event, data) => { if (data.fatal) fail(); });
+    hlsPlayer.on(Hls.Events.MANIFEST_PARSED, play);
+    hlsPlayer.attachMedia(video);
+    hlsPlayer.loadSource(url.href);
+  } catch {
+    fail();
+  }
+}
+
+ui("preview-dialog").addEventListener("close", stopPreview);
+ui("preview-copy").onclick = async () => {
+  const input = ui("preview-url");
+  try {
+    await navigator.clipboard.writeText(input.value);
+    ui("preview-copy").textContent = "URL скопирован";
+  } catch {
+    input.focus();
+    input.select();
+  }
+};
 
 function move(items, item, neighbor) {
   const from = items.indexOf(item);
@@ -157,6 +258,8 @@ function render() {
       const channel = resolve(item.key);
       const detail = item.url ? "URL задан вручную" : (channel ? sourceById.get(channel.source)?.name : "Нет в каталоге");
       const controls = orderButtons(members, memberIndex, other => move(config.selected, item, other));
+      const stream = item.url || channel?.url;
+      if (stream) controls.unshift(button("Смотреть", () => openPreview(item.name || channel?.name || "Канал", stream)));
       controls.push(button("Изменить", () => editChannel(channel, item)));
       controls.push(button("Удалить", () => {
         config.selected.splice(config.selected.indexOf(item), 1);

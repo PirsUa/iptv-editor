@@ -36,6 +36,10 @@ jobs:
           git diff --cached --quiet || (git commit -m "Refresh IPTV" && git push)
       - run: |
           mkdir site
+          archive=$(npm pack hls.js@1.6.18 --ignore-scripts --pack-destination "$RUNNER_TEMP" --silent)
+          tar -xOzf "$RUNNER_TEMP/$archive" package/dist/hls.min.js > site/hls-1.6.18.min.js
+          tar -xOzf "$RUNNER_TEMP/$archive" package/LICENSE > site/hls-LICENSE.txt
+          test -s site/hls-1.6.18.min.js
           cp index.html style.css app.js config.json catalog.json playlist.m3u status.json site/
       - uses: actions/upload-pages-artifact@v3
         with:

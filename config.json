@@ -1,0 +1,22 @@
+{
+  "sources": [
+    {
+      "id": "ua",
+      "name": "Украина",
+      "url": "https://iptv-org.github.io/iptv/countries/ua.m3u"
+    },
+    {
+      "id": "ru",
+      "name": "Русскоязычные",
+      "url": "https://raw.githubusercontent.com/ngrch/iptv/main/ru_full.m3u"
+    }
+  ],
+  "groups": [
+    "Основные",
+    "Кино",
+    "Спорт",
+    "Познавательные",
+    "Музыка"
+  ],
+  "selected": []
+}
